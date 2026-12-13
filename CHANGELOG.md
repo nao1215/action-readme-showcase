@@ -6,6 +6,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `starHistory.since: YYYY-MM-DD` starts the star history graph on that day instead of at the first star. Each line starts at the stars it already had, so the counts stay cumulative, and the year ticks begin at that day.
+
 ## [0.6.0] - 2026-11-23
 
 ### Added

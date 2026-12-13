@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -31,8 +32,10 @@ type StarSeries struct {
 }
 
 // renderStarGraph draws the cumulative stars of each repository over time as
-// a standalone SVG document. now is the right edge of the time axis.
-func renderStarGraph(series []StarSeries, now time.Time, t Theme) string {
+// a standalone SVG document. now is the right edge of the time axis. A
+// non-zero since is the left edge, unless every star came later; stars before
+// it raise the line's starting height instead of being drawn.
+func renderStarGraph(series []StarSeries, since, now time.Time, t Theme) string {
 	var b strings.Builder
 	esc := html.EscapeString
 	if len(series) > len(t.Series) {
@@ -89,6 +92,9 @@ func renderStarGraph(series []StarSeries, now time.Time, t Theme) string {
 		b.WriteString("</svg>\n")
 		return b.String()
 	}
+	if !since.IsZero() && since.After(start) {
+		start = since
+	}
 	if !now.After(start) {
 		now = start.Add(24 * time.Hour)
 	}
@@ -129,7 +135,7 @@ func renderStarGraph(series []StarSeries, now time.Time, t Theme) string {
 	sort.SliceStable(order, func(a, c int) bool { return len(series[order[a]].Dates) > len(series[order[c]].Dates) })
 	for _, i := range order {
 		fmt.Fprintf(&b, `<path d="%s" fill="none" stroke="%s" stroke-width="2" stroke-linejoin="round"/>`+"\n",
-			stepPath(series[i].Dates, xOf, yOf, now), t.Series[i])
+			stepPath(series[i].Dates, start, xOf, yOf, now), t.Series[i])
 	}
 
 	// End labels in the right gutter, pushed apart so they never overlap.
@@ -150,11 +156,17 @@ func renderStarGraph(series []StarSeries, now time.Time, t Theme) string {
 }
 
 // stepPath draws the cumulative count of dates as a step line, one vertex
-// pair per day with stars, continuing flat to now.
-func stepPath(dates []time.Time, xOf func(time.Time) float64, yOf func(int) float64, now time.Time) string {
+// pair per day with stars, continuing flat to now. Dates before start are
+// not drawn; the line begins at start at the height they add up to.
+func stepPath(dates []time.Time, start time.Time, xOf func(time.Time) float64, yOf func(int) float64, now time.Time) string {
 	var p strings.Builder
-	fmt.Fprintf(&p, "M%s %s", num(xOf(dates[0])), num(yOf(0)))
-	for i := 0; i < len(dates); {
+	before, _ := slices.BinarySearchFunc(dates, start, time.Time.Compare)
+	if before == 0 {
+		fmt.Fprintf(&p, "M%s %s", num(xOf(dates[0])), num(yOf(0)))
+	} else {
+		fmt.Fprintf(&p, "M%s %s", num(xOf(start)), num(yOf(before)))
+	}
+	for i := before; i < len(dates); {
 		day := dates[i].Truncate(24 * time.Hour)
 		j := i
 		for j < len(dates) && dates[j].Truncate(24*time.Hour).Equal(day) {
@@ -216,15 +228,17 @@ func niceScale(max int) (step, top int) {
 	return step, top
 }
 
-// yearTicks returns January 1 of every year strictly after start, up to now.
+// yearTicks returns January 1 of every year from start, up to now.
 func yearTicks(start, now time.Time) []time.Time {
 	var out []time.Time
-	for y := start.Year() + 1; ; y++ {
+	for y := start.Year(); ; y++ {
 		tm := time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC)
 		if tm.After(now) {
 			return out
 		}
-		out = append(out, tm)
+		if !tm.Before(start) {
+			out = append(out, tm)
+		}
 	}
 }
 
