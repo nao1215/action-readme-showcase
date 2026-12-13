@@ -93,7 +93,7 @@ func TestGolden_StarGraph(t *testing.T) {
 	for _, theme := range themes {
 		t.Run(theme.Name, func(t *testing.T) {
 			t.Parallel()
-			checkGolden(t, "star-history-"+theme.Name+".svg", renderStarGraph(series, now, theme))
+			checkGolden(t, "star-history-"+theme.Name+".svg", renderStarGraph(series, time.Time{}, now, theme))
 		})
 	}
 }

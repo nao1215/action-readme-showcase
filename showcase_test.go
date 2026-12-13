@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -237,6 +238,7 @@ func TestConfigValidate(t *testing.T) {
 		"bad color":    {Owner: "o", Sections: []Section{{Groups: []Group{{Title: "T", Repos: []RepoSpec{{Name: "a", Language: &Language{Name: "gozen", Color: "pink"}}}}}}}},
 		"empty name":   {Owner: "o", Sections: []Section{{Groups: []Group{{Title: "T", Repos: []RepoSpec{{Name: ""}}}}}}},
 		"bad position": {Owner: "o", StarHistory: &StarHistory{Repos: []string{"a"}, Position: "left"}, Sections: ok.Sections},
+		"bad since":    {Owner: "o", StarHistory: &StarHistory{Repos: []string{"a"}, Since: "2022/01/01"}, Sections: ok.Sections},
 	} {
 		if err := cfg.validate(); err == nil {
 			t.Errorf("%s: expected an error", name)
@@ -345,7 +347,7 @@ func TestRenderStarGraph(t *testing.T) {
 	now := base.AddDate(5, 0, 0)
 	for _, theme := range themes {
 		for _, in := range [][]StarSeries{series, nil, series[2:3], series[1:2]} {
-			svg := renderStarGraph(in, now, theme)
+			svg := renderStarGraph(in, time.Time{}, now, theme)
 			dec := xml.NewDecoder(strings.NewReader(svg))
 			for {
 				_, err := dec.Token()
@@ -361,11 +363,52 @@ func TestRenderStarGraph(t *testing.T) {
 			}
 		}
 	}
-	svg := renderStarGraph(series, now, themes[0])
+	svg := renderStarGraph(series, time.Time{}, now, themes[0])
 	for _, want := range []string{">1,234<", ">2022<", ">2026<", ">1.5k<", themes[0].Series[3]} {
 		if !strings.Contains(svg, want) {
 			t.Errorf("graph lacks %q", want)
 		}
+	}
+}
+
+func TestRenderStarGraphSince(t *testing.T) {
+	t.Parallel()
+
+	var dates []time.Time
+	for y := 2019; y <= 2025; y++ {
+		dates = append(dates, time.Date(y, 6, 1, 0, 0, 0, 0, time.UTC))
+	}
+	series := []StarSeries{{Name: "r", Dates: dates}}
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	since := (&StarHistory{Since: "2022-01-01"}).start()
+
+	svg := renderStarGraph(series, since, now, themes[0])
+	// Three stars came before 2022, so the line starts at 3 on the left edge.
+	_, yMax := niceScale(len(dates))
+	y3 := plotBottom - 3.0/float64(yMax)*(plotBottom-plotTop)
+	if want := fmt.Sprintf(`d="M%d %s`, plotLeft, num(y3)); !strings.Contains(svg, want) {
+		t.Errorf("line does not start at 3 stars on the left edge, want %q in\n%s", want, svg)
+	}
+	for _, want := range []string{">2022<", ">2025<", ">7<"} {
+		if !strings.Contains(svg, want) {
+			t.Errorf("graph lacks %q", want)
+		}
+	}
+	for _, unwanted := range []string{">2019<", ">2020<", ">2021<"} {
+		if strings.Contains(svg, unwanted) {
+			t.Errorf("graph shows %q before since", unwanted)
+		}
+	}
+
+	// A since before the first star changes nothing.
+	early := (&StarHistory{Since: "2010-01-01"}).start()
+	if renderStarGraph(series, early, now, themes[0]) != renderStarGraph(series, time.Time{}, now, themes[0]) {
+		t.Error("a since before the first star changed the graph")
+	}
+	// Stars all before since still draw a flat line at their total.
+	late := renderStarGraph(series, time.Date(2025, 12, 1, 0, 0, 0, 0, time.UTC), now, themes[0])
+	if !strings.Contains(late, `<path d="M`+fmt.Sprint(plotLeft)+" ") {
+		t.Errorf("graph with every star before since lacks the flat line:\n%s", late)
 	}
 }
 

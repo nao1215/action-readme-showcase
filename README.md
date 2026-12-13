@@ -270,6 +270,7 @@ Each repository costs one request per 100 releases, and the default token is eno
 | `starHistory.repos` | required with `starHistory` | `repo` or `owner/repo` in graph order, independent of cards and `featured`. |
 | `starHistory.total` | `false` | Add a line for all public repositories of `owner`. |
 | `starHistory.position` | `top` | `top` puts the graph above the cards; `bottom` puts it below them. |
+| `starHistory.since` | first star | `YYYY-MM-DD` to start the time axis on that day. Each line starts at the stars it had by then. |
 | `downloads.top` | `10` | How many repositories get a bar, 1 to 20. |
 | `downloads.position` | `top` | `top` or `bottom`, as for `starHistory.position`. |
 | `sections[].summary` | none | Folds the section into `<details>` with this summary. |

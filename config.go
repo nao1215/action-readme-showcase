@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -55,6 +56,19 @@ type StarHistory struct {
 	// Position places the graph above ("top", the default) or below
 	// ("bottom") the cards.
 	Position string `yaml:"position"`
+	// Since, as YYYY-MM-DD, starts the time axis on that day. Every line
+	// begins at the stars it had by then. Empty starts at the first star.
+	Since string `yaml:"since"`
+}
+
+// start returns Since as a UTC time, or the zero time when it is empty or
+// invalid (validate rejects an invalid one).
+func (s *StarHistory) start() time.Time {
+	tm, err := time.Parse(time.DateOnly, s.Since)
+	if err != nil {
+		return time.Time{}
+	}
+	return tm
 }
 
 // Section is a run of groups. A section with a Summary is folded into a
@@ -138,6 +152,11 @@ func (c *Config) validate() error {
 		case "", "top", "bottom":
 		default:
 			return fmt.Errorf("starHistory.position is %q; use top or bottom", c.StarHistory.Position)
+		}
+		if s := c.StarHistory.Since; s != "" {
+			if _, err := time.Parse(time.DateOnly, s); err != nil {
+				return fmt.Errorf("starHistory.since is %q; use YYYY-MM-DD", s)
+			}
 		}
 		if len(c.StarHistory.Repos) == 0 {
 			return errors.New("starHistory.repos is empty; list graph repositories explicitly")

@@ -120,7 +120,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		}
 		now := time.Now().UTC()
 		for _, t := range themes {
-			if err := w.write(filepath.Join(outDir, starGraphFile(t.Name)), []byte(renderStarGraph(series, now, t))); err != nil {
+			if err := w.write(filepath.Join(outDir, starGraphFile(t.Name)), []byte(renderStarGraph(series, cfg.StarHistory.start(), now, t))); err != nil {
 				return err
 			}
 		}
